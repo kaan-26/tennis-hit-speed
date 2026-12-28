@@ -20,8 +20,6 @@ Wear the watch on your racket hand. It has two motion sensors: one feels how fas
 2. **Work out the shot.** Arm pointing up means a serve. Otherwise, the direction you swing tells it whether it's a forehand or a backhand.
 3. **Estimate the speed.** A faster wrist and a longer arm mean a faster racket. The ball leaves a bit quicker than the racket, so the app scales it up: 1.4 times for serves and 1.2 times for groundstrokes.
 
-The code for this is in [`SwingDetector.mc`](source/SwingDetector.mc).
-
 ## What the numbers mean
 
 | | Measured in | Where it comes from |
@@ -43,7 +41,7 @@ Every shot is saved in the Garmin activity file. Open [`tennis-report.html`](rep
 
 You need VS Code with Garmin's Monkey C extension and the Connect IQ SDK. Open this folder and press F5 to run it in the simulator.
 
-There's also a small C++ test that checks the speed, power and shot type maths:
+There's also a test program written in C++ that checks the speed, power and shot type maths.
 
 ```
 g++ -std=c++17 test/test_shots.cpp -o test_shots && ./test_shots
@@ -55,4 +53,4 @@ g++ -std=c++17 test/test_shots.cpp -o test_shots && ./test_shots
 - **It can't feel the ball.** A clean hit and a mishit with the same swing get the same speed.
 - **Very hard swings can read low.** I use a Garmin Vivoactive 6, and its sensor has a top speed it can measure. Past that, the app shows "or more" (or a "+") next to the speed.
 - **Soft shots get missed.** Gentle volleys and drop shots often don't turn your wrist fast enough to count.
-- **It has to be on your racket hand.** Most people wear their watch on their non-dominant hand, so you'd have to swap to play and actually track your data. That can affect your game and was extremely awkward for me at first since it's extra weight on your hitting wrist.
+- **It has to be on your racket hand.** Most people wear their watch on their non-dominant hand, so you'd have to swap to play and actually track your data. That can affect your game and was extremely awkward for me at first since it's extra weight on the hitting wrist.
