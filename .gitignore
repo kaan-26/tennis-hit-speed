@@ -1,0 +1,10 @@
+.vscode/
+bin/
+*.prg
+*.iq
+*.fit
+*.der
+*.pem
+*.key
+test_shots
+test_shots.exe

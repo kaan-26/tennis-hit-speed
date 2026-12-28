@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- This rule blocks every network request, so your data cannot leave the computer. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Tennis report</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #f9f9f9; --card: #ffffff; --ink: #191919; --soft: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --edge: rgba(11,11,11,.10); --accent: #1b64be;
+  --warn: #fbb315;
+  --t1: #257de0; --t2: #f47230; --t3: #00b894; --t0: #8a8a8a; /* serve, forehand, backhand, unknown */
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0b0b0b; --card: #191919; --ink: #efefef; --soft: #a4a4a4;
+    --grid: #303030; --axis: #474747; --edge: rgba(255,255,255,.12); --accent: #84b9f3;
+    --t1: #338ced; --t2: #e76624; --t3: #00a888; --t0: #8a8a8a;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 26px; margin: 0; }
+h2 { font-size: 17px; margin: 0; }
+.soft { color: var(--soft); font-size: 14px; margin: 2px 0 0; }
+.card { background: var(--card); border: 1px solid var(--edge); border-radius: 12px; padding: 16px; margin-top: 16px; }
+button, select { font: inherit; font-size: 15px; color: var(--ink); background: var(--card); border: 1px solid var(--axis); border-radius: 8px; padding: 8px 14px; min-height: 40px; cursor: pointer; max-width: 100%; }
+button:hover, select:hover { border-color: var(--soft); }
+button.main { background: #1b64be; border-color: #1b64be; color: #fff; font-weight: 600; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+#drop { text-align: center; border: 2px dashed var(--axis); padding: 44px 16px; }
+#drop p { margin: 0 0 14px; }
+#drop .big { font-size: 19px; font-weight: 600; margin-bottom: 4px; }
+body.loaded #drop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px; text-align: left; }
+body.loaded #drop p { margin: 0; }
+body.loaded #drop .big { font-size: 15px; }
+body.dragging #drop { border-color: var(--accent); }
+.buttons { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+
+#example { border-left: 6px solid var(--warn); font-weight: 600; }
+#bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 16px; }
+.toggle { display: inline-flex; border: 1px solid var(--axis); border-radius: 8px; overflow: hidden; }
+.toggle button { border: 0; border-radius: 0; min-height: 38px; }
+.toggle button[aria-pressed=true] { background: var(--ink); color: var(--card); }
+.toggle button:focus-visible { outline-offset: -3px; }
+
+#notes ul { margin: 6px 0 0; padding-left: 20px; font-size: 15px; overflow-wrap: anywhere; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 16px; }
+.tile { background: var(--card); border: 1px solid var(--edge); border-radius: 12px; padding: 12px 14px; }
+.tile .label, .tile .more { color: var(--soft); font-size: 14px; }
+.tile .value { font-size: 28px; font-weight: 600; line-height: 1.25; }
+.tile .unit { font-size: 15px; font-weight: 400; color: var(--soft); }
+
+table { border-collapse: collapse; width: 100%; font-size: 15px; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 8px 10px; border-bottom: 1px solid var(--grid); }
+th { font-weight: 600; }
+th:first-child, td:first-child { text-align: left; }
+tbody th { font-weight: 400; }
+thead th, thead td { border-bottom-color: var(--axis); }
+.scroll { overflow: auto; max-height: 420px; margin-top: 8px; }
+.scroll table { white-space: nowrap; }
+.scroll thead th { position: sticky; top: 0; background: var(--card); }
+.key { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; color: var(--soft); margin-top: 6px; }
+details summary { cursor: pointer; font-weight: 600; }
+
+svg { display: block; width: 100%; margin-top: 8px; touch-action: pan-y; }
+svg text { fill: var(--soft); font-size: 12px; font-variant-numeric: tabular-nums; }
+svg text.strong { fill: var(--ink); font-size: 13px; }
+#tip { position: fixed; z-index: 9; pointer-events: none; background: var(--card); color: var(--ink); border: 1px solid var(--axis); border-radius: 8px; padding: 8px 10px; font-size: 14px; box-shadow: 0 4px 14px rgba(0,0,0,.18); max-width: 240px; }
+#tip b { margin-right: 6px; }
+#tip .line { display: inline-block; width: 12px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+#tip .soft { font-size: 13px; }
+footer { color: var(--soft); font-size: 14px; margin-top: 20px; }
+@media (max-width: 480px) { th, td { padding: 8px 5px; } h1 { font-size: 23px; } }
+@media (forced-colors: active) { .key, svg circle, svg path { forced-color-adjust: none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Tennis report</h1>
+  <p class="soft">Your files stay on this computer. Speeds are estimates.</p>
+
+  <section id="drop" class="card" aria-label="Add files">
+    <div>
+      <p class="big">Drop your .FIT or .zip files here</p>
+      <p class="soft" id="how">Garmin Connect: open the activity, then the cog, then Export Original.</p>
+    </div>
+    <div class="buttons">
+      <button id="choose" class="main">Choose files</button>
+      <button id="try">Try with example data</button>
+      <button id="clear" hidden>Clear</button>
+    </div>
+    <input id="file" type="file" multiple accept=".fit,.FIT,.zip,.ZIP" hidden>
+  </section>
+  <p id="busy" class="soft" role="status"></p>
+
+  <section id="example" class="card" hidden>Made-up example data. These are not real shots.</section>
+  <section id="notes" class="card" hidden><h2>Good to know</h2><ul></ul></section>
+
+  <div id="report" hidden>
+    <div id="bar">
+      <select id="pick" aria-label="Session"></select>
+      <span class="toggle" role="group" aria-label="Speed unit">
+        <button data-unit="mph">mph</button><button data-unit="km/h">km/h</button>
+      </span>
+      <button id="excel" class="main">Download Excel</button>
+      <button id="raw">Download raw motion (CSV)</button>
+      <span id="allnote" class="soft">Downloads include every session.</span>
+    </div>
+    <div class="tiles" id="tiles"></div>
+    <section class="card"><h2>By shot type</h2><div id="types"></div>
+      <p class="soft">All speeds are estimates. + means at least. Consistency: 100 means every shot was the same speed. Needs 3 shots.</p></section>
+    <section class="card" id="cTime"></section>
+    <section class="card" id="cSpread"></section>
+    <section class="card" id="cTrend"></section>
+    <section class="card"><details id="all"><summary>Every shot</summary><div class="scroll" tabindex="0" role="region" aria-label="Every shot"></div></details></section>
+  </div>
+  <footer>Nothing is saved here. To see progress, drop all your files in together.</footer>
+</main>
+<div id="tip" hidden></div>
+
+<!-- ============ PART 1: reading files and doing sums (no page code) ============ -->
+<script id="core">
+"use strict";
+const TYPES = ["Unknown", "Serve", "Forehand", "Backhand"]; // shot_type 1, 2, 3
+const UNITS = { "mph": 2.236936292, "km/h": 3.6 };          // from metres per second
+const FIT_EPOCH = 631065600;                                // FIT time starts on 31 Dec 1989
+const EXAMPLE_ID = "MADE-UP EXAMPLE!";                      // marks the example .fit file
+
+// ---- FIT reader ----
+// Base types by number: [size in bytes, DataView method, "invalid" value]
+const BASE = {
+  0: [1, "getUint8", 0xFF], 1: [1, "getInt8", 0x7F], 2: [1, "getUint8", 0xFF],
+  3: [2, "getInt16", 0x7FFF], 4: [2, "getUint16", 0xFFFF],
+  5: [4, "getInt32", 0x7FFFFFFF], 6: [4, "getUint32", 0xFFFFFFFF],
+  7: [1, "text", 0], 8: [4, "getFloat32", NaN], 9: [8, "getFloat64", NaN],
+  10: [1, "getUint8", 0], 11: [2, "getUint16", 0], 12: [4, "getUint32", 0], 13: [1, "getUint8", 0xFF],
+  14: [8, "getBigInt64", 0x7FFFFFFFFFFFFFFFn], 15: [8, "getBigUint64", 0xFFFFFFFFFFFFFFFFn], 16: [8, "getBigUint64", 0n]
+};
+// Only these message kinds are kept. Everything else is skipped.
+const KEEP = new Set([18, 20, 21, 34, 164, 165, 167, 206, 207]);
+
+const CRC16 = [0x0000, 0xCC01, 0xD801, 0x1400, 0xF001, 0x3C00, 0x2800, 0xE401,
+  0xA001, 0x6C00, 0x7800, 0xB401, 0x5000, 0x9C01, 0x8801, 0x4400];
+function fitCrc(b, from, to) {
+  let c = 0;
+  for (let i = from; i < to; i++) {
+    c = (c >> 4) ^ CRC16[c & 15] ^ CRC16[b[i] & 15];
+    c = (c >> 4) ^ CRC16[c & 15] ^ CRC16[b[i] >> 4];
+  }
+  return c;
+}
+
+// One value, an array of values, text, or null when empty.
+function readValue(view, pos, size, baseNo, little) {
+  const base = BASE[baseNo & 0x1F];
+  if (!base) return null;
+  const [step, method, invalid] = base;
+  if (method === "text") {
+    let end = pos;
+    while (end < pos + size && view.getUint8(end)) end++;
+    return end > pos ? new TextDecoder().decode(new Uint8Array(view.buffer, view.byteOffset + pos, end - pos)) : null;
+  }
+  if (!size || size % step) return null;
+  const out = [];
+  for (let p = pos; p < pos + size; p += step) {
+    const v = view[method](p, little);
+    out.push(v === invalid || v !== v ? null : Number(v));
+  }
+  return out.length === 1 ? out[0] : out.every(v => v === null) ? null : out;
+}
+
+// A FIT file can hold several files joined together. Returns one "part" for each.
+function readFit(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const parts = [], warnings = new Set();
+  let pos = 0;
+  while (pos < bytes.length) {
+    const head = bytes[pos];
+    const good = pos + 12 <= bytes.length && head >= 12 && view.getUint32(pos + 8, false) === 0x2E464954; // ".FIT"
+    if (!good) {
+      if (!parts.length) throw new Error("not a FIT file");
+      warnings.add("has extra data at the end, which was skipped");
+      break;
+    }
+    const size = view.getUint32(pos + 4, true);
+    let end = pos + head + size, next = end + 2;
+    if (size === 0 && bytes.length > pos + head + 2) {      // the watch never finished the file
+      end = next = bytes.length;
+      warnings.add("was not finished, so the end may be missing");
+    } else if (next > bytes.length) {
+      end = Math.min(end, bytes.length); next = bytes.length;
+      warnings.add("is cut short, so the end is missing");
+    } else if (fitCrc(bytes, pos, end) !== view.getUint16(end, true)) {
+      warnings.add("may be damaged (checksum is wrong), so check the numbers");
+    }
+    const part = { messages: [], example: false };
+    const whole = readMessages(bytes, view, Math.min(pos + head, end), end, part);
+    if (!whole && ![...warnings].some(w => w.includes("the end"))) {
+      warnings.add("has a damaged part, so some shots may be missing");
+    }
+    parts.push(part);
+    pos = next;
+  }
+  if (!parts.length) throw new Error("not a FIT file");
+  return { parts, warnings: [...warnings] };
+}
+
+// Reads every message between two positions. Returns false if it hit rubbish.
+function readMessages(bytes, view, pos, end, part) {
+  const layouts = [];            // message layouts, by local number
+  const devFields = new Map();   // developer field names, by "developer:field"
+  let lastTime = null;
+  while (pos < end) {
+    const head = bytes[pos++];
+    if (!(head & 0x80) && (head & 0x40)) {                  // a layout message
+      if (pos + 5 > end) return false;
+      const little = bytes[pos + 1] === 0;
+      const layout = { num: view.getUint16(pos + 2, little), little, fields: [], dev: [], size: 0 };
+      let count = bytes[pos + 4];
+      pos += 5;
+      if (pos + count * 3 > end) return false;
+      for (; count--; pos += 3) {
+        layout.fields.push([bytes[pos], bytes[pos + 1], bytes[pos + 2]]);
+        layout.size += bytes[pos + 1];
+      }
+      if (head & 0x20) {                                    // developer fields too
+        if (pos >= end) return false;
+        count = bytes[pos++];
+        if (pos + count * 3 > end) return false;
+        for (; count--; pos += 3) {
+          layout.dev.push([bytes[pos], bytes[pos + 1], bytes[pos + 2]]);
+          layout.size += bytes[pos + 1];
+        }
+      }
+      layouts[head & 15] = layout;
+      continue;
+    }
+    // A data message. The short header holds 5 bits of the time.
+    const short = head & 0x80;
+    const layout = layouts[short ? (head >> 5) & 3 : head & 15];
+    if (!layout || pos + layout.size > end) return false;
+    const msg = { num: layout.num, dev: null };
+    if (short && lastTime !== null) {
+      lastTime += ((head & 31) - (lastTime & 31) + 32) & 31;
+      msg[253] = lastTime;
+    }
+    const wanted = KEEP.has(layout.num);
+    for (const [no, size, base] of layout.fields) {
+      if (wanted || no === 253) msg[no] = readValue(view, pos, size, base, layout.little);
+      pos += size;
+    }
+    if (typeof msg[253] === "number") lastTime = msg[253];
+    for (const [no, size, owner] of layout.dev) {
+      const field = devFields.get(owner + ":" + no);
+      if (wanted && field) {
+        msg.dev = msg.dev || {};
+        (msg.dev[owner] = msg.dev[owner] || {})[field.name] = readValue(view, pos, size, field.base, layout.little);
+      }
+      pos += size;
+    }
+    if (!wanted) continue;
+    if (layout.num === 206) {                               // field_description
+      if (typeof msg[3] === "string") devFields.set(msg[0] + ":" + msg[1], { name: msg[3].toLowerCase(), base: msg[2] });
+    } else if (layout.num === 207) {                        // developer_data_id
+      if (Array.isArray(msg[1]) && String.fromCharCode(...msg[1]) === EXAMPLE_ID) part.example = true;
+    } else part.messages.push(msg);
+  }
+  return true;
+}
+
+// Finds the tennis app's fields. Other apps can add fields to the same file.
+function tennisFields(msg, names) {
+  for (const owner in msg.dev || {}) {
+    if (names.some(name => name in msg.dev[owner])) return msg.dev[owner];
+  }
+  return null;
+}
+
+// ---- Turning messages into sessions and shots ----
+const within = (v, min, max) => typeof v === "number" && v >= min && v <= max ? v : null;
+const asList = v => v === null || v === undefined ? [] : Array.isArray(v) ? v : [v];
+const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+
+// The watch packs shots as seven numbers each. Shot number 0 means an empty slot.
+function unpackShots(values) {
+  const list = asList(values), out = [];
+  for (let i = 0; i + 7 <= list.length; i += 7) {
+    const [no, type, ball, racket, power, time, max] = list.slice(i, i + 7);
+    if (!Number.isInteger(no) || no < 1 || no > 65534) continue;
+    out.push({
+      no, type: [1, 2, 3].includes(type) ? type : 0,
+      ball: within(ball, 0, 100), racket: within(racket, 0, 100),
+      power: within(power, 0, 100), time: within(time, 0, 864000), max: max === 1, hr: null, hrBy: null
+    });
+  }
+  return out;
+}
+
+// Tennis sessions in one part of a file, plus any raw motion.
+function readPart(part) {
+  const by = num => part.messages.filter(m => m.num === num);
+  const records = by(20), found = by(18).sort((a, b) => a[2] - b[2]);
+  const timer = by(21).filter(m => m[0] === 0 && m[253]);
+  const activity = by(34)[0];
+  let clockShift = null;                                    // watch's local time minus UTC, in seconds
+  if (activity && activity[5] && activity[253]) {
+    const s = Math.round((activity[5] - activity[253]) / 900) * 900;
+    if (Math.abs(s) <= 14 * 3600) clockShift = s;
+  }
+  // When the watch was running (not paused): [from, to]
+  const running = [];
+  for (const e of timer) {
+    const last = running[running.length - 1];
+    if (e[1] === 0) { if (!last || last[1] !== null) running.push([e[253], null]); }
+    else if ([1, 4, 8, 9].includes(e[1]) && last && last[1] === null) last[1] = e[253];
+  }
+
+  // Share the records out between the sessions (nearly always just one).
+  const blocks = found.length ? found : [{ dev: null }];
+  const drafts = blocks.map((msg, i) => {
+    const firstTime = (records.find(r => r[253]) || {})[253];
+    return { msg, start: msg[2] || (i === 0 && running[0] && running[0][0]) || firstTime || 0, records: [] };
+  });
+  let at = 0;
+  for (const r of records) {
+    if (r[253]) for (at = 0; at + 1 < drafts.length && drafts[at + 1].start <= r[253];) at++;
+    drafts[at].records.push(r);
+  }
+  const sessions = drafts.map(d => readSession(d, running, clockShift, found.length > 0, part.example));
+  return { sessions, raw: readMotion(part, sessions) };
+}
+
+function readSession({ msg, start, records }, running, clockShift, finished, example) {
+  const wall = msg[7] != null ? msg[7] / 1000 : null, played = msg[8] != null ? msg[8] / 1000 : null;
+  // Seconds of play at a given time. Null when there were pauses we cannot place.
+  const canTime = running.length > 0 || (wall !== null && played !== null && wall - played < 3);
+  const active = t => {
+    if (!canTime || !t) return null;
+    if (!running.length) return t - start;
+    let sum = 0;
+    for (const [a, b] of running) {
+      const from = Math.max(a, start), to = Math.min(b === null ? t : b, t);
+      if (to > from) sum += to - from;
+    }
+    return sum;
+  };
+
+  // Each record repeats the last 8 shots, so keep one copy of each shot number.
+  let isTennis = false, junk = 0;
+  const byNo = new Map();
+  const collect = (values, record) => {
+    for (const shot of unpackShots(values)) {
+      if (!byNo.has(shot.no)) byNo.set(shot.no, Object.assign(shot, { record }));
+    }
+  };
+  for (const r of records) {
+    const d = tennisFields(r, ["recent_shots"]);
+    if (d) { isTennis = true; collect(d.recent_shots, r); }
+  }
+  // The session message has the totals, and the last 7 shots in case they missed a record.
+  const totals = tennisFields(msg, ["serves", "forehands", "backhands", "late_shots"]);
+  if (totals) { isTennis = true; collect(totals.late_shots, null); }
+
+  // Sort the shots. Gaps in the numbers are lost shots.
+  const shots = [], lost = [];
+  let highest = 0;
+  for (const no of [...byNo.keys()].sort((a, b) => a - b)) {
+    if (no - highest > 500) { junk++; continue; }           // a damaged number, not 500 lost shots
+    for (let n = highest + 1; n < no; n++) lost.push(n);
+    shots.push(byNo.get(no));
+    highest = no;
+  }
+  const watch = {};
+  if (totals) for (const k in totals) if (k !== "late_shots") watch[k] = totals[k];
+  const counts = [watch.serves, watch.forehands, watch.backhands];
+  const watchTotal = counts.every(v => typeof v === "number") ? counts[0] + counts[1] + counts[2] : null;
+  const lostAtEnd = watchTotal === null ? 0 : Math.max(0, watchTotal - highest);
+
+  // Heart rate at the moment of the hit. The record can come several seconds later.
+  const beats = records.filter(r => within(r[3], 1, 254)).map(r => ({ t: r[253], a: active(r[253]), hr: r[3] }));
+  const timed = beats.filter(b => b.a !== null);
+  for (const shot of shots) {
+    const shownAt = shot.record ? active(shot.record[253]) : null;
+    // The shot's own time should be just before the record that first shows it.
+    const linesUp = shot.time !== null && (!shot.record || (shownAt !== null && shownAt - shot.time > -3 && shownAt - shot.time < 30));
+    if (linesUp && timed.length) {
+      const gap = b => Math.abs(b.a - shot.time);
+      const best = timed.reduce((x, b) => gap(b) < gap(x) ? b : x);
+      if (gap(best) <= 10) { shot.hr = best.hr; shot.hrBy = gap(best) <= 3 ? "By time" : "Approximate"; }
+    }
+    if (shot.hr === null && shot.record && within(shot.record[3], 1, 254)) { shot.hr = shot.record[3]; shot.hrBy = "Approximate"; }
+    if (shot.time === null && shot.record && shot.record[253]) shot.time = shownAt !== null ? shownAt : Math.max(0, shot.record[253] - start);
+    delete shot.record;
+  }
+
+  const lastTime = records.length ? records[records.length - 1][253] : null, lastActive = active(lastTime);
+  const utc = start ? (start + FIT_EPOCH) * 1000 : null;
+  const shift = clockShift !== null ? clockShift * 1000 : utc === null ? 0 : -new Date(utc).getTimezoneOffset() * 60000;
+  const session = {
+    start, local: utc === null ? null : utc + shift,        // "local" is read with the UTC functions
+    finished, isTennis, example, shots, lost, lostAtEnd, junk, watch, watchTotal,
+    duration: played !== null ? played : lastActive !== null ? lastActive : lastTime ? lastTime - start : null,
+    avgHr: within(msg[16], 1, 254) || (beats.length ? Math.round(mean(beats.map(b => b.hr))) : null),
+    maxHr: within(msg[17], 1, 254) || (beats.length ? beats.reduce((a, b) => Math.max(a, b.hr), 0) : null)
+  };
+  session.check = checkTotals(session);
+  return session;
+}
+
+// Compares our sums with the totals the watch wrote.
+function checkTotals(s) {
+  const problems = [], w = s.watch, missing = s.lost.length + s.lostAtEnd;
+  if (s.watchTotal === null) return { text: "No watch totals", problems };
+  ["serve", "forehand", "backhand"].forEach((name, i) => {
+    const st = typeStats(s.shots, i + 1), n = w[name + "s"], top = w["top_" + name], avg = w["avg_" + name];
+    const off = (a, b) => typeof b === "number" && a !== null && Math.abs(a - b) > 0.05;
+    // With lost shots we can only have fewer shots and a lower top speed.
+    if (missing ? st.count > n : st.count !== n) problems.push(name + " count: file " + st.count + ", watch " + n);
+    if (!st.count) return;
+    if (missing ? typeof top === "number" && st.top > top + 0.05 : off(st.top, top)) problems.push(name + " top speed");
+    if (!missing && off(st.mean, avg)) problems.push(name + " average speed");
+  });
+  return { text: problems.length ? "Does not match: " + problems.join("; ") : missing ? "Some shots lost" : "Matches", problems };
+}
+
+// Stats for one shot type. Speeds in metres per second.
+function typeStats(shots, type) {
+  const mine = shots.filter(s => s.type === type);
+  const col = k => mine.map(s => s[k]).filter(v => v !== null);
+  const v = col("ball"), r = col("racket"), p = col("power");
+  const m = v.length ? mean(v) : null, top = v.length ? v.reduce((a, b) => Math.max(a, b)) : null;
+  // Spread over all the shots, the same sum as the watch does.
+  const sd = v.length ? Math.sqrt(mean(v.map(x => (x - m) ** 2))) : null;
+  return {
+    count: mine.length, mean: m, top, topMax: top !== null && mine.some(s => s.ball === top && s.max),
+    racket: r.length ? mean(r) : null, power: p.length ? mean(p) : null,
+    consistency: v.length >= 3 && m > 0 ? Math.max(0, 100 * (1 - sd / m)) : null
+  };
+}
+
+// ---- Raw motion ----
+// Field numbers are the same in accelerometer_data (165) and gyroscope_data (164):
+// 0 milliseconds, 1 sample offsets, 2-4 raw x y z, 5-7 calibrated x y z.
+// Only 165 has 8-10: calibrated in milli-g.
+function readMotion(part, sessions) {
+  const cal = {}, blocks = [];
+  for (const m of part.messages) {
+    if (m.num === 167) {
+      const ok = m[1] && m[2] && typeof m[3] === "number" && asList(m[4]).length === 3 && asList(m[5]).length === 9
+        && [...m[4], ...m[5]].every(v => v !== null);
+      const c = ok ? { factor: m[1], divisor: m[2], level: m[3], offset: m[4], turn: m[5].map(v => v / 65535) } : null;
+      // The turning matrix must be a pure turn: each row has length 1.
+      const turnOk = c && [0, 3, 6].every(i => Math.abs(Math.hypot(c.turn[i], c.turn[i + 1], c.turn[i + 2]) - 1) < 0.05);
+      cal[m[0]] = turnOk ? c : null;
+    } else if (m.num === 164 || m.num === 165) {
+      const accel = m.num === 165;
+      const three = i => [m[i], m[i + 1], m[i + 2]].map(asList);
+      blocks.push({ accel, t: m[253], ms: m[0] || 0, offsets: asList(m[1]), raw: three(2), done: three(5), milli: accel ? three(8) : [[], [], []], cal: cal[accel ? 0 : 1] || null });
+    }
+  }
+  if (!blocks.length) return null;
+  const raw = { blocks, sessions, scale: 1, trust: true };
+  // Check: a watch at rest feels 1 g, so the middle accelerometer reading should be near 1.
+  const sizes = [];
+  for (const b of blocks) if (b.accel && !b.done[0].length && !b.milli[0].length && b.cal) {
+    for (let i = 0; i < b.raw[0].length; i++) {
+      const v = calibrated(b, i, 1);
+      if (v) sizes.push(Math.hypot(...v));
+    }
+  }
+  if (sizes.length) {
+    const middle = sizes.sort((a, b) => a - b)[sizes.length >> 1];
+    if (middle > 500 && middle < 2000) raw.scale = 0.001;   // it was in milli-g
+    else if (!(middle > 0.5 && middle < 2)) raw.trust = false;
+  }
+  return raw;
+}
+
+// Same steps as ThreeDSensorAdjustmentPlugin in Garmin's own FIT SDK.
+function calibrated(b, i, accelScale) {
+  const full = v => v.every(x => x != null) ? v : null;
+  if (b.done[0].length) return full(b.done.map(a => a[i]));
+  if (b.milli[0].length) return full(b.milli.map(a => a[i] == null ? null : a[i] / 1000));
+  const r = full(b.raw.map(a => a[i])), c = b.cal;
+  if (!c || !r) return null;
+  const s = r.map((v, k) => (v - c.level - c.offset[k]) * c.factor / c.divisor);
+  const scale = b.accel ? accelScale : 1;
+  return [0, 3, 6].map(k => (c.turn[k] * s[0] + c.turn[k + 1] * s[1] + c.turn[k + 2] * s[2]) * scale);
+}
+
+// Pieces of CSV text, so a long session does not need one giant string.
+async function motionCsv(raws, numberOf, example, pause) {
+  const out = [(example ? "MADE-UP EXAMPLE DATA\r\n" : "")
+    + "session,sensor,time_utc,seconds_from_start,raw_x,raw_y,raw_z,calibrated_x,calibrated_y,calibrated_z,calibrated_unit,status\r\n"];
+  const show = v => v == null ? "" : +v.toFixed(5);
+  let blocksDone = 0;
+  for (const raw of raws) for (const b of raw.blocks) {
+    let session = raw.sessions[0], text = "";
+    for (const s of raw.sessions) if (s.start <= b.t) session = s;
+    const count = Math.max(...[...b.raw, ...b.done, ...b.milli].map(a => a.length));
+    for (let i = 0; i < count; i++) {
+      const known = b.t && b.offsets[i] != null;            // no guessing if the time is missing
+      const ms = known ? (b.t + FIT_EPOCH) * 1000 + b.ms + b.offsets[i] : null;
+      const cal = !raw.trust && b.accel && !b.done[0].length && !b.milli[0].length ? null : calibrated(b, i, raw.scale);
+      text += [numberOf(session), b.accel ? "accelerometer" : "gyroscope", known ? new Date(ms).toISOString() : "",
+        known && session.start ? +(ms / 1000 - session.start - FIT_EPOCH).toFixed(3) : "",
+        ...b.raw.map(a => show(a[i])), ...(cal || [null, null, null]).map(show),
+        cal ? (b.accel ? "g" : "deg/s") : "", cal ? "calibrated" : "raw only"].join(",") + "\r\n";
+    }
+    out.push(text);
+    if (pause && ++blocksDone % 2000 === 0) await pause();
+  }
+  return out;
+}
+
+// ---- ZIP reading ----
+async function readZip(bytes, depth = 0) {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let end = bytes.length - 22;
+  while (end >= 0 && v.getUint32(end, true) !== 0x06054b50) end--;
+  if (end < 0) throw new Error("a broken zip");
+  const files = [];
+  let count = v.getUint16(end + 10, true), p = v.getUint32(end + 16, true);
+  for (; count-- && p + 46 <= bytes.length && v.getUint32(p, true) === 0x02014b50;) {
+    const flags = v.getUint16(p + 8, true), method = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true);
+    const nameLen = v.getUint16(p + 28, true), at = v.getUint32(p + 42, true);
+    const path = new TextDecoder().decode(bytes.subarray(p + 46, p + 46 + nameLen));
+    p += 46 + nameLen + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+    const name = path.split("/").pop();
+    if (!/\.(fit|zip)$/i.test(name) || name.startsWith("._")) continue;
+    try {
+      if (flags & 1) throw new Error("locked with a password");
+      const from = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true);
+      let data = bytes.slice(from, from + size);
+      if (method === 8) data = await inflate(data);
+      else if (method !== 0) throw new Error("packed in a way this page cannot read");
+      if (/\.zip$/i.test(name)) { if (depth < 2) files.push(...await readZip(data, depth + 1)); }
+      else files.push({ name, bytes: data });
+    } catch (e) { files.push({ name, error: e }); }
+  }
+  return files;
+}
+async function inflate(data) {
+  const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+// ---- ZIP writing (files are stored, not squashed) ----
+const CRC32 = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? (n >>> 1) ^ 0xEDB88320 : n >>> 1; return n >>> 0; });
+function crc32(b) { let c = ~0; for (const x of b) c = CRC32[(c ^ x) & 255] ^ (c >>> 8); return ~c >>> 0; }
+function writeZip(files) {
+  const local = [], central = [], enc = new TextEncoder();
+  let offset = 0;
+  const bytes = (...pairs) => {                             // pairs of [value, size in bytes]
+    const out = [];
+    for (const [v, n] of pairs) for (let i = 0; i < n; i++) out.push(Math.floor(v / 256 ** i) & 255);
+    return new Uint8Array(out);
+  };
+  for (const [name, text] of files) {
+    const n = enc.encode(name), d = enc.encode(text);
+    const same = [[20, 2], [0x800, 2], [0, 2], [0, 2], [0x5A21, 2], [crc32(d), 4], [d.length, 4], [d.length, 4], [n.length, 2], [0, 2]];
+    local.push(bytes([0x04034b50, 4], ...same), n, d);
+    central.push(bytes([0x02014b50, 4], [20, 2], ...same, [0, 2], [0, 2], [0, 2], [0, 4], [offset, 4]), n);
+    offset += 30 + n.length + d.length;
+  }
+  const size = central.reduce((s, b) => s + b.length, 0);
+  const end = bytes([0x06054b50, 4], [0, 4], [files.length, 2], [files.length, 2], [size, 4], [offset, 4], [0, 2]);
+  const out = new Uint8Array(offset + size + 22);
+  let p = 0;
+  for (const b of [...local, ...central, end]) { out.set(b, p); p += b.length; }
+  return out;
+}
+
+// ---- Excel writing ----
+const esc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "")
+  .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const column = i => String.fromCharCode(65 + i);            // A, B, C... (never more than 26)
+// Cell styles, in the same order as cellXfs below.
+const STYLE = { plain: 0, head: 1, int: 2, one: 3, date: 4, length: 5, wrap: 6, warn: 7, bold: 8 };
+const STYLES_XML = `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="3"><numFmt numFmtId="164" formatCode="dd/mm/yyyy\\ hh:mm"/><numFmt numFmtId="165" formatCode="[h]:mm:ss"/><numFmt numFmtId="166" formatCode="0.0"/></numFmts>
+<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>
+<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1B64BE"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE08A"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="9"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
+<xf numFmtId="1" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+<xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>
+<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="2" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top"/></xf></cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+
+// A cell is null, or { v: value, s: style, f: formula }.
+const cell = (v, s = "plain", f) => v === null && !f ? null : { v, s, f };
+
+// sheet: { name, columns: [[title, width]], rows: [[cells]], filter }
+function sheetXml(sheet, headRow, example, first) {
+  const last = column(sheet.columns.length - 1);
+  const cellXml = (c, col, row) => {
+    if (!c) return "";
+    const ref = `r="${column(col)}${row}" s="${STYLE[c.s]}"`, f = c.f ? `<f>${esc(c.f)}</f>` : "";
+    if (typeof c.v === "number") return `<c ${ref}>${f}<v>${c.v}</v></c>`;
+    if (c.f) return `<c ${ref} t="str">${f}<v>${esc(c.v)}</v></c>`;
+    return `<c ${ref} t="inlineStr"><is><t xml:space="preserve">${esc(c.v)}</t></is></c>`;
+  };
+  const rowXml = (cells, row, extra = "") => `<row r="${row}"${extra}>${cells.map((c, i) => cellXml(c, i, row)).join("")}</row>`;
+  const end = headRow + Math.max(1, sheet.rows.length);
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:${last}${headRow + sheet.rows.length}"/>`
+    + `<sheetViews><sheetView${first ? ' tabSelected="1"' : ""} workbookViewId="0"><pane ySplit="${headRow}" topLeftCell="A${headRow + 1}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A${headRow + 1}" sqref="A${headRow + 1}"/></sheetView></sheetViews>`
+    + `<sheetFormatPr defaultRowHeight="15"/><cols>${sheet.columns.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c[1]}" customWidth="1"/>`).join("")}</cols><sheetData>`
+    + (example ? rowXml(sheet.columns.map((c, i) => cell(i ? "" : "MADE-UP EXAMPLE DATA. Not real shots.", "warn")), 1) : "")
+    + rowXml(sheet.columns.map(c => cell(c[0], "head")), headRow, ' ht="48" customHeight="1"')
+    + sheet.rows.map((r, i) => rowXml(r, headRow + 1 + i)).join("")
+    + `</sheetData>${sheet.filter ? `<autoFilter ref="A${headRow}:${last}${end}"/>` : ""}<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape"/></worksheet>`;
+}
+
+// sessions must be sorted, oldest first. Session numbers are 1, 2, 3...
+function buildXlsx(sessions, unit) {
+  const k = UNITS[unit], example = sessions.some(s => s.example), headRow = example ? 2 : 1;
+  const excelDate = ms => ms === null ? null : Math.round(ms / 1000) / 86400 + 25569;
+  const speed = v => v === null ? null : v * k;
+  const est = `(${unit}, estimate)`;
+
+  const shotRows = [];
+  sessions.forEach((s, i) => s.shots.forEach(x => shotRows.push([
+    cell(i + 1), cell(excelDate(s.local), "date"), cell(x.no), cell(x.time === null ? null : x.time / 86400, "length"), cell(TYPES[x.type]),
+    cell(speed(x.ball), "one"), cell(speed(x.racket), "one"), cell(x.power, "int"), cell(x.hr, "int"), cell(x.hrBy), cell(x.max ? "Yes" : "No")])));
+  const a = headRow + 1, b = headRow + Math.max(1, shotRows.length);
+  const R = c => `Shots!$${c}$${a}:$${c}$${b}`;             // one whole column of the Shots sheet
+
+  const sumRows = [];
+  const addRows = (label, date, shots) => [1, 2, 3].forEach(type => {
+    const r = headRow + 1 + sumRows.length, st = typeStats(shots, type), one = label !== "All";
+    const pick = (one ? `${R("A")},$A${r},` : "") + `${R("E")},$C${r}`;
+    const mask = (one ? `(${R("A")}=$A${r})*` : "") + `(${R("E")}=$C${r})`;
+    const n = `COUNTIFS(${pick},${R("F")},">=0")`;
+    const avg = c => `IFERROR(AVERAGEIFS(${R(c)},${pick}),"")`;
+    const blank = v => v === null ? "" : v;
+    sumRows.push([
+      cell(label), cell(date, "date"), cell(TYPES[type]),
+      cell(st.count, "int", `COUNTIFS(${pick})`),
+      cell(blank(speed(st.mean)), "one", avg("F")),
+      cell(blank(speed(st.top)), "one", `IF(${n}=0,"",SUMPRODUCT(MAX(${mask}*${R("F")})))`),
+      cell(st.top === null ? "" : st.topMax ? "Yes" : "No", "plain", `IF(F${r}="","",IF(SUMPRODUCT(${mask}*(${R("F")}=F${r})*(${R("K")}="Yes"))>0,"Yes","No"))`),
+      cell(blank(speed(st.racket)), "one", avg("G")),
+      cell(blank(st.power), "int", avg("H")),
+      cell(blank(st.consistency), "int", `IF(${n}<3,"",IFERROR(MAX(0,100*(1-SQRT(SUMPRODUCT(${mask}*ISNUMBER(${R("F")})*(${R("F")}-E${r})^2)/${n})/E${r})),""))`)
+    ]);
+  });
+  if (sessions.length > 1) addRows("All", null, sessions.flatMap(s => s.shots));
+  sessions.forEach((s, i) => addRows(i + 1, excelDate(s.local), s.shots));
+
+  const sessionRows = sessions.map((s, i) => {
+    const r = headRow + 1 + i;
+    const byType = t => cell(s.shots.filter(x => x.type === t).length, "int", `COUNTIFS(${R("A")},$A${r},${R("E")},"${TYPES[t]}")`);
+    return [cell(i + 1), cell(excelDate(s.local), "date"), cell(s.file), cell(s.duration === null ? null : s.duration / 86400, "length"),
+      cell(s.shots.length, "int", `COUNTIFS(${R("A")},$A${r})`), byType(1), byType(2), byType(3),
+      cell(s.lost.length + s.lostAtEnd, "int"),
+      cell(s.shots.filter(x => x.max).length, "int", `COUNTIFS(${R("A")},$A${r},${R("K")},"Yes")`),
+      cell(s.avgHr, "int"), cell(s.maxHr, "int"), cell(s.watchTotal, "int"), cell(s.finished ? s.check.text : "File was cut short")];
+  });
+
+  const notes = [
+    ["Speeds", "All speeds are estimates. The watch feels your wrist, not the ball."],
+    ["Ball speed", "How fast the ball probably left your racket, in " + unit + "."],
+    ["Racket speed", "How fast the racket was probably moving, in " + unit + "."],
+    ["Power", "0 to 100. 100 means as hard as your best so far. New players start with a set target."],
+    ["Maxed out", "Yes means the sensor hit its limit. The real speed was at least this."],
+    ["Top is at least", "Yes means the top speed came from a maxed-out shot."],
+    ["Consistency", "100 means every shot was the same speed. Needs 3 shots. Sum: 100 x (1 - spread / average)."],
+    ["Lost shots", "Shots the watch counted that did not reach the file."],
+    ["Heart rate", "Beats per minute when you hit the shot."],
+    ["Heart rate match", "By time: read within 3 seconds of the shot. Approximate: read further away."],
+    ["Time into session", "Playing time only. Pauses do not count."],
+    ["Watch check", "Compares this file with the watch's own totals."],
+    ["Summary sheet", "Uses live formulas. Change a shot and the summary changes too."]
+  ];
+  if (example) notes.unshift(["Made up", "This is made-up example data. None of these shots are real."]);
+
+  const sheets = [
+    { name: "Summary", filter: true, rows: sumRows, columns: [["Session", 10], ["Date", 17], ["Shot type", 12], ["Shots", 9], ["Average ball speed " + est, 19], ["Top ball speed " + est, 17], ["Top is at least", 12], ["Average racket speed " + est, 20], ["Average power (0-100)", 14], ["Consistency (0-100)", 14]] },
+    { name: "Shots", filter: true, rows: shotRows, columns: [["Session", 10], ["Session date", 17], ["Shot no", 10], ["Time into session", 13], ["Shot type", 12], ["Ball speed " + est, 17], ["Racket speed " + est, 17], ["Power (0-100)", 11], ["Heart rate (bpm)", 12], ["Heart rate match", 14], ["Maxed out", 11]] },
+    { name: "Sessions", filter: true, rows: sessionRows, columns: [["Session", 10], ["Start", 17], ["File", 28], ["Time played", 12], ["Shots", 9], ["Serves", 10], ["Forehands", 12], ["Backhands", 12], ["Lost shots", 9], ["Maxed-out shots", 13], ["Average heart rate (bpm)", 14], ["Highest heart rate (bpm)", 14], ["Watch's own shot count", 14], ["Watch check", 34]] },
+    { name: "Notes", rows: notes.map(n => [cell(n[0], "bold"), cell(n[1], "wrap")]), columns: [["Word", 20], ["What it means", 90]] }
+  ];
+  const xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  const main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main", rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const pkg = "http://schemas.openxmlformats.org/package/2006/", kind = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
+  const names = sheets.map((s, i) => s.filter ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">${s.name}!$A$${headRow}:$${column(s.columns.length - 1)}$${headRow + Math.max(1, s.rows.length)}</definedName>` : "").join("");
+  return writeZip([
+    ["[Content_Types].xml", xml + `<Types xmlns="${pkg}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${kind}sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="${kind}styles+xml"/>${sheets.map((s, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="${kind}worksheet+xml"/>`).join("")}</Types>`],
+    ["_rels/.rels", xml + `<Relationships xmlns="${pkg}relationships"><Relationship Id="rId1" Type="${rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ["xl/workbook.xml", xml + `<workbook xmlns="${main}" xmlns:r="${rel}"><bookViews><workbookView xWindow="0" yWindow="0" windowWidth="24000" windowHeight="12000"/></bookViews><sheets>${sheets.map((s, i) => `<sheet name="${s.name}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets><definedNames>${names}</definedNames><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`],
+    ["xl/_rels/workbook.xml.rels", xml + `<Relationships xmlns="${pkg}relationships">${sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="${rel}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId9" Type="${rel}/styles" Target="styles.xml"/></Relationships>`],
+    ["xl/styles.xml", xml + STYLES_XML],
+    ...sheets.map((s, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s, headRow, example, i === 0)])
+  ]);
+}
+
+// ---- Made-up example data ----
+function exampleSessions() {
+  let seed = 7;
+  const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const wobble = () => rand() + rand() + rand() - 1.5;      // roughly bell-shaped
+  return [4, 11, 18, 25].map((day, n) => {
+    const shots = [];
+    for (let no = 1, t = 40; no <= 90 + n * 12; no++, t += 6 + rand() * 30) {
+      if (n === 2 && no === 31) continue;                   // one lost shot, to show how it looks
+      const type = t % 600 < 170 ? 1 : rand() < 0.58 ? 2 : 3;
+      const real = [0, 26, 19, 16.5][type] * (1 + n * 0.02) * (1 + wobble() * 0.17) * (1 - t / 40000);
+      const racket = Math.min(31.5, real);
+      shots.push({ no, type, racket, ball: racket * (type === 1 ? 1.4 : 1.2), power: Math.min(100, Math.round((racket / [0, 32, 23.5, 20.5][type]) ** 2 * 100)),
+        time: t, max: real > 31.5, hr: Math.round(118 + Math.min(32, t / 45) + wobble() * 9), hrBy: "By time" });
+    }
+    const local = Date.UTC(2026, 6, day, 17, 30), lost = n === 2 ? [31] : [];
+    return { start: local / 1000 - FIT_EPOCH, local, file: "made-up example " + (n + 1), finished: true, isTennis: true, example: true,
+      shots, lost, lostAtEnd: 0, junk: 0, watch: {}, watchTotal: shots.length + lost.length, duration: shots[shots.length - 1].time + 60,
+      avgHr: Math.round(mean(shots.map(s => s.hr))), maxHr: Math.max(...shots.map(s => s.hr)),
+      check: { text: lost.length ? "Some shots lost" : "Matches", problems: [] } };
+  });
+}
+</script>
+
+<!-- ============ PART 2: the page ============ -->
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const state = { sessions: [], extraRaw: [], notes: [], unit: "mph", pick: "all" };
+
+// Makes an element. Text is always added as plain text, never as HTML.
+function make(tag, props = {}, ...kids) {
+  const svg = ["svg", "circle", "path", "line", "text"].includes(tag);
+  const e = svg ? document.createElementNS("http://www.w3.org/2000/svg", tag) : document.createElement(tag);
+  for (const k in props) e.setAttribute(k, props[k]);
+  e.append(...kids.filter(x => x !== null));
+  return e;
+}
+const colour = type => `var(--t${type})`;
+const toUnit = v => v * UNITS[state.unit];
+const whole = v => v === null ? "–" : String(Math.round(v));
+const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+function dateText(ms, withTime) {
+  if (ms === null) return "Unknown date";
+  const d = new Date(ms), two = n => String(n).padStart(2, "0");
+  return d.getUTCDate() + " " + MONTHS[d.getUTCMonth()] + (withTime ? " " + d.getUTCFullYear() + ", " + two(d.getUTCHours()) + ":" + two(d.getUTCMinutes()) : "");
+}
+function clock(sec) {
+  if (sec === null) return "–";
+  sec = Math.floor(sec);
+  const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s = String(sec % 60).padStart(2, "0");
+  return h ? h + ":" + String(m).padStart(2, "0") + ":" + s : m + ":" + s;
+}
+
+// ---- Adding files ----
+async function addFiles(list) {
+  const files = [...list];
+  if (!files.length) return;
+  state.notes = [];
+  const fresh = [];
+  for (const [i, f] of files.entries()) {
+    $("busy").textContent = "Reading " + (i + 1) + " of " + files.length + "...";
+    await new Promise(r => setTimeout(r));                  // let the page draw
+    try {
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      const isZip = bytes[0] === 0x50 && bytes[1] === 0x4B;
+      const inside = isZip ? await readZip(bytes) : [{ name: f.name, bytes }];
+      if (!inside.length) state.notes.push(f.name + " has no FIT files in it.");
+      for (const x of inside) {
+        if (x.error) state.notes.push(x.name + " could not be opened. Try exporting it again.");
+        else readOne(x.name, x.bytes, fresh);
+      }
+    } catch (e) {
+      state.notes.push(f.name + " could not be opened. Is it a broken file, or a folder?");
+    }
+  }
+  $("busy").textContent = "";
+  mergeSessions(fresh);
+  render();
+}
+
+function readOne(name, bytes, fresh) {
+  let fit;
+  try { fit = readFit(bytes); }
+  catch (e) { state.notes.push(name + " is not a FIT file. Use Export Original in Garmin Connect."); return; }
+  fit.warnings.forEach(w => state.notes.push(name + " " + w + "."));
+  let tennis = 0;
+  for (const part of fit.parts) {
+    const { sessions, raw } = readPart(part);
+    const mine = sessions.filter(s => s.isTennis);
+    tennis += mine.length;
+    mine.forEach(s => { s.file = name; fresh.push(s); });
+    if (raw && mine.length) mine[0].raw = raw;
+    else if (raw && !state.extraRaw.some(r => r.sessions[0].start === raw.sessions[0].start)) state.extraRaw.push(raw);
+  }
+  if (!tennis) state.notes.push(name + " has no tennis shots in it.");
+}
+
+function mergeSessions(fresh) {
+  if (fresh.some(s => !s.example)) state.sessions = state.sessions.filter(s => !s.example); // never mix real and made-up
+  for (const s of fresh) {
+    if (s.example && state.sessions.concat(fresh).some(o => !o.example)) {
+      state.notes.push(s.file + " is made-up data, so it was left out.");
+      continue;
+    }
+    const twin = state.sessions.findIndex(o => s.start && Math.abs(o.start - s.start) <= 2);
+    if (twin >= 0) {
+      // Same start time means the same session. Keep the fuller copy.
+      const old = state.sessions[twin], better = s.shots.length > old.shots.length;
+      state.notes.push((better ? old : s).file + " is a copy of a session you already added, so it was ignored.");
+      if (!better) continue;
+      state.sessions.splice(twin, 1);
+    }
+    state.sessions.push(s);
+  }
+  state.sessions.sort((a, b) => a.start - b.start);
+}
+
+// Things worth telling the player about each session.
+function sessionNotes(sessions) {
+  const out = [];
+  for (const s of sessions) {
+    const when = dateText(s.local), lost = s.lost.length + s.lostAtEnd, note = t => out.push(when + ": " + t);
+    if (lost) note(lost + (lost === 1 ? " shot was" : " shots were") + " lost and " + (lost === 1 ? "is" : "are") + " not in the stats"
+      + (s.lost.length && s.lost.length <= 8 ? " (number " + s.lost.join(", ") + ")." : "."));
+    if (!s.shots.length) note("no shots in this session.");
+    if (!s.finished) note("the end of the file is missing, so the watch's totals could not be checked.");
+    if (s.junk) note("skipped " + s.junk + " damaged shot" + (s.junk > 1 ? "s." : "."));
+    if (s.check.problems.length) note("does not match the watch's totals (" + s.check.problems.join("; ") + ").");
+    const odd = s.shots.filter(x => !x.type).length;
+    if (odd) note(odd + " shot" + (odd > 1 ? "s have" : " has") + " no shot type.");
+  }
+  if (sessions.some(s => s.shots.some(x => x.hrBy === "Approximate"))) out.push("Heart rate is approximate for some shots.");
+  return out;
+}
+
+// ---- Drawing the page ----
+const allRaw = () => [...state.sessions.map(s => s.raw).filter(Boolean), ...state.extraRaw];
+
+function render() {
+  const all = state.sessions, has = all.length > 0;
+  if (all.length < 2 || !all.includes(state.pick)) state.pick = "all";
+  const shown = state.pick === "all" ? all : [state.pick];
+  const shots = shown.flatMap(s => s.shots);
+  const notes = [...state.notes, ...sessionNotes(shown)];
+
+  document.body.classList.toggle("loaded", has);
+  $("example").hidden = !all.some(s => s.example);
+  $("try").hidden = has;
+  $("clear").hidden = !has && !notes.length;
+  $("how").hidden = has;
+  $("notes").hidden = !notes.length;
+  $("notes").querySelector("ul").replaceChildren(...notes.map(n => make("li", {}, n)));
+  // The bar also shows when a file has raw motion but no tennis.
+  $("report").hidden = !has && !allRaw().length;
+  $("raw").hidden = !allRaw().length;
+  for (const e of $("report").children) if (e.id !== "bar") e.hidden = !has;
+  for (const e of [$("excel"), document.querySelector(".toggle")]) e.hidden = !has;
+  $("pick").hidden = all.length < 2;
+  $("allnote").hidden = state.pick === "all";
+  if (!has) return;
+
+  $("pick").replaceChildren(make("option", { value: "all" }, "All " + all.length + " sessions"),
+    ...all.map((s, i) => make("option", { value: i }, dateText(s.local, true))).reverse());
+  $("pick").value = state.pick === "all" ? "all" : all.indexOf(state.pick);
+  document.querySelectorAll("[data-unit]").forEach(b => b.setAttribute("aria-pressed", b.dataset.unit === state.unit));
+
+  drawTiles(shown, shots);
+  drawTypes(shots);
+  drawCharts();
+  drawEveryShot(shown);
+}
+
+function drawTiles(shown, shots) {
+  const tile = (label, value, unit, more) => make("div", { class: "tile" }, make("div", { class: "label" }, label),
+    make("div", { class: "value" }, value, unit ? make("span", { class: "unit" }, " " + unit) : null), more ? make("div", { class: "more" }, more) : null);
+  const lost = shown.reduce((n, s) => n + s.lost.length + s.lostAtEnd, 0);
+  const played = shown.map(s => s.duration).filter(v => v !== null), hr = shown.map(s => s.avgHr).filter(v => v !== null);
+  const tiles = [tile("Shots", shots.length.toLocaleString("en-GB"), "", lost ? lost + " more lost" : shown.length > 1 ? "in " + shown.length + " sessions" : "")];
+  [1, 2, 3].forEach(t => {
+    const st = typeStats(shots, t);
+    if (st.top !== null) tiles.push(tile("Top " + TYPES[t].toLowerCase(), whole(toUnit(st.top)) + (st.topMax ? "+" : ""), state.unit, "estimate"));
+  });
+  if (played.length) tiles.push(tile("Time played", clock(played.reduce((a, b) => a + b))));
+  if (hr.length) tiles.push(tile("Average heart rate", whole(mean(hr)), "bpm", "highest " + Math.max(...shown.map(s => s.maxHr || 0))));
+  $("tiles").replaceChildren(...tiles);
+}
+
+function drawTypes(shots) {
+  const st = [1, 2, 3].map(t => typeStats(shots, t));
+  const u = v => v === null ? "–" : whole(toUnit(v));
+  const rows = [
+    ["Shots", x => String(x.count)],
+    ["Average (" + state.unit + ")", x => u(x.mean)],
+    ["Top (" + state.unit + ")", x => u(x.top) + (x.topMax ? "+" : "")],
+    ["Racket average (" + state.unit + ")", x => u(x.racket)],
+    ["Average power (of 100)", x => whole(x.power)],
+    ["Consistency (of 100)", x => whole(x.consistency)]
+  ];
+  $("types").replaceChildren(make("table", {},
+    make("thead", {}, make("tr", {}, make("td"), ...[1, 2, 3].map(t => make("th", { scope: "col" }, make("span", { class: "key", style: "background:" + colour(t) }), TYPES[t])))),
+    make("tbody", {}, ...rows.map(([name, get]) => make("tr", {}, make("th", { scope: "row" }, name), ...st.map(x => make("td", {}, get(x))))))));
+}
+
+function drawEveryShot(shown) {
+  const box = $("all").querySelector("div"), many = shown.length > 1;
+  if (!$("all").open) { box.replaceChildren(); return; }    // only built when opened
+  const heads = [...(many ? ["Session"] : []), "Shot", "Time", "Type", "Ball (" + state.unit + ", est.)", "Racket (" + state.unit + ", est.)", "Power", "Heart rate"];
+  const rows = shown.flatMap(s => s.shots.map(x => make("tr", {}, ...[...(many ? [dateText(s.local)] : []), x.no, clock(x.time), TYPES[x.type],
+    (x.ball === null ? "–" : whole(toUnit(x.ball))) + (x.max ? "+" : ""), x.racket === null ? "–" : whole(toUnit(x.racket)), whole(x.power),
+    whole(x.hr) + (x.hrBy === "Approximate" ? " approx." : "")].map(v => make("td", {}, String(v))))));
+  box.replaceChildren(make("table", {}, make("thead", {}, make("tr", {}, ...heads.map(h => make("th", { scope: "col" }, h)))), make("tbody", {}, ...rows)));
+}
+
+// ---- Charts (plain SVG, drawn at the real width so text stays readable) ----
+function ticks(min, max, about) {
+  const rough = (max - min) / about || 1, p = 10 ** Math.floor(Math.log10(rough));
+  const step = Math.max(1, [1, 2, 5, 10].map(m => m * p).find(s => s >= rough * 0.999));
+  const out = [Math.floor(min / step) * step];
+  while (out[out.length - 1] < max || out.length < 2) out.push(out[out.length - 1] + step);
+  return out;
+}
+function showTip(x, y, title, rows) {
+  const tip = $("tip");
+  tip.replaceChildren(...rows.map(([value, label, col]) => make("div", {}, make("span", { class: "line", style: "background:" + col }), make("b", {}, value), label)),
+    make("div", { class: "soft" }, title));
+  tip.hidden = false;
+  const r = tip.getBoundingClientRect();
+  tip.style.left = Math.max(8, Math.min(innerWidth - r.width - 8, x + 14)) + "px";
+  tip.style.top = (y - r.height - 12 < 8 ? y + 18 : y - r.height - 12) + "px";
+}
+// Mouse, touch and arrow keys all pick an item: { x, y, title, rows }.
+function interactive(svg, items, choose, highlight) {
+  let now = -1;
+  const show = i => {
+    now = i;
+    highlight(i < 0 ? null : items[i]);
+    if (i < 0) { $("tip").hidden = true; return; }
+    const r = svg.getBoundingClientRect();
+    showTip(r.left + items[i].x, r.top + items[i].y, items[i].title, items[i].rows);
+  };
+  const move = e => { const r = svg.getBoundingClientRect(); show(choose(e.clientX - r.left, e.clientY - r.top)); };
+  svg.addEventListener("pointermove", move);
+  svg.addEventListener("pointerdown", move);
+  svg.addEventListener("pointerleave", e => { if (e.pointerType !== "touch") show(-1); }); // a tap keeps the label open
+  svg.addEventListener("blur", () => show(-1));
+  svg.addEventListener("keydown", e => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (step) { e.preventDefault(); show(Math.max(0, Math.min(items.length - 1, now + step))); }
+    if (e.key === "Escape") show(-1);
+  });
+}
+function nearest(items, limit, dist) {
+  let best = -1, d = limit;
+  items.forEach((it, i) => { const n = dist(it); if (n < d) { d = n; best = i; } });
+  return best;
+}
+function chartCard(id, title, sub, types, line, extra) {
+  const box = $(id), mark = line ? ";height:3px;width:14px;border-radius:2px;vertical-align:middle" : "";
+  box.replaceChildren(make("h2", {}, title), make("p", { class: "soft" }, sub),
+    make("div", { class: "legend" }, ...types.map(t => make("span", {}, make("span", { class: "key", style: "background:" + colour(t) + mark }), TYPES[t])),
+      extra ? make("span", {}, extra) : null));
+  return box;
+}
+const chart = (W, H, about) => make("svg", { height: H, viewBox: `0 0 ${W} ${H}`, tabindex: 0, role: "img", "aria-label": about + " Use the arrow keys to step through." });
+const label = (x, y, text, anchor = "middle", cls = "") => make("text", { x, y, "text-anchor": anchor, class: cls }, String(text));
+const rule = (x1, y1, x2, y2, col = "var(--grid)") => make("line", { x1, y1, x2, y2, stroke: col, "stroke-width": 1, "shape-rendering": "crispEdges" });
+const typesIn = shots => [1, 2, 3, 0].filter(t => shots.some(s => s.type === t));
+
+function drawCharts() {
+  $("tip").hidden = true;
+  const shown = state.pick === "all" ? state.sessions : [state.pick];
+  const shots = shown.flatMap(s => s.shots.filter(x => x.ball !== null).map(x => ({ ...x, v: toUnit(x.ball), when: dateText(s.local) })));
+  const timed = shots.filter(s => s.time !== null), width = $("types").clientWidth;
+  $("cTime").hidden = !timed.length;
+  $("cSpread").hidden = !shots.length;
+  if (timed.length) drawTime(timed, shown.length, width);
+  if (shots.length) drawSpread(shots, width);
+  const withSpeed = state.sessions.filter(s => s.shots.some(x => x.type && x.ball !== null));
+  $("cTrend").hidden = withSpeed.length < 2 || state.pick !== "all";
+  if (!$("cTrend").hidden) drawTrend(withSpeed, width);
+}
+
+// Every shot as a dot: speed against minutes into the session.
+function drawTime(shots, sessionCount, W) {
+  const H = 280, L = 40, R = 12, T = 12, B = 40, speeds = shots.map(s => s.v);
+  const box = chartCard("cTime", "Speed through the session", "Ball speed, " + state.unit + " (estimate)." + (sessionCount > 1 ? " All sessions on top of each other." : ""), typesIn(shots), false,
+    shots.some(s => s.max) ? "Hollow dot: at least this fast" : "");
+  const yt = ticks(speeds.reduce((a, b) => Math.min(a, b)), speeds.reduce((a, b) => Math.max(a, b)), 5);
+  const end = Math.max(1, shots.reduce((a, s) => Math.max(a, s.time), 0) / 60);
+  const step = [1, 2, 5, 10, 15, 20, 30, 60, 120, 240].find(s => end / s <= W / 70) || 480;
+  const x = m => L + m / end * (W - L - R), y = v => H - B - (v - yt[0]) / (yt[yt.length - 1] - yt[0]) * (H - T - B);
+  const svg = chart(W, H, "Dots showing the speed of each shot.");
+  yt.forEach((v, i) => svg.append(rule(L, y(v), W - R, y(v), i ? undefined : "var(--axis)"), label(L - 6, y(v) + 4, v, "end")));
+  for (let m = 0; m <= end; m += step) svg.append(label(x(m), H - B + 17, m));
+  svg.append(label((L + W - R) / 2, H - 4, "Minutes played"));
+  const r = shots.length > 400 ? 3 : 4;
+  const items = shots.map(s => ({ x: x(s.time / 60), y: y(s.v), title: "Shot " + s.no + " at " + clock(s.time) + (sessionCount > 1 ? ", " + s.when : ""),
+    rows: [[whole(s.v) + (s.max ? "+" : "") + " " + state.unit, TYPES[s.type], colour(s.type)]] })).sort((a, b) => a.x - b.x);
+  shots.forEach(s => svg.append(make("circle", { cx: x(s.time / 60), cy: y(s.v), r: s.max ? r : r + 1,
+    fill: s.max ? "var(--card)" : colour(s.type), stroke: s.max ? colour(s.type) : "var(--card)", "stroke-width": s.max ? 2 : 1.5 })));
+  const ring = make("circle", { r: 8, fill: "none", stroke: "var(--ink)", "stroke-width": 2, visibility: "hidden" });
+  svg.append(ring);
+  interactive(svg, items, (px, py) => nearest(items, 28, i => Math.hypot(i.x - px, i.y - py)), it => {
+    ring.setAttribute("visibility", it ? "visible" : "hidden");
+    if (it) { ring.setAttribute("cx", it.x); ring.setAttribute("cy", it.y); }
+  });
+  box.append(svg);
+}
+
+// One small bar chart per shot type, all on the same scales.
+function drawSpread(shots, W) {
+  const types = typesIn(shots), L = 40, R = 12, T = 34, plot = 80, panel = T + plot + 8, H = panel * types.length + 36;
+  const box = chartCard("cSpread", "How your speeds are spread", "Number of shots at each speed, " + state.unit + " (estimate).", [], false);
+  const low = shots.reduce((a, s) => Math.min(a, s.v), Infinity), high = shots.reduce((a, s) => Math.max(a, s.v), 0);
+  const size = [2, 5, 10, 20, 50].find(s => (high - low) / s <= Math.min(24, (W - L - R) / 14)) || 100;
+  const from = Math.floor(low / size) * size, bins = Math.floor((high - from) / size) + 1;
+  const counts = types.map(t => { const c = Array(bins).fill(0); shots.forEach(s => { if (s.type === t) c[Math.floor((s.v - from) / size)]++; }); return c; });
+  const most = Math.max(...counts.flat()), band = Math.min(60, (W - L - R) / bins), bar = Math.min(24, band - 2);
+  const svg = chart(W, H, "Bars showing how many shots were at each speed."), items = [];
+  types.forEach((t, p) => {
+    const base = p * panel + T + plot, y = n => base - n / most * plot, tallest = Math.max(...counts[p]), peak = counts[p].indexOf(tallest);
+    svg.append(make("circle", { cx: L + 5, cy: base - plot - 20, r: 5, fill: colour(t) }), label(L + 16, base - plot - 16, TYPES[t], "start", "strong"),
+      rule(L, y(most), W - R, y(most)), label(L - 6, y(most) + 4, most, "end"), label(L - 6, base + 4, 0, "end"));
+    counts[p].forEach((n, i) => {
+      if (!n) return;
+      const cx = L + (i + 0.5) * band, h = base - y(n), r = Math.min(4, h, bar / 2);
+      const mark = make("path", { d: `M${cx - bar / 2},${base}v${-(h - r)}q0,${-r} ${r},${-r}h${bar - 2 * r}q${r},0 ${r},${r}v${h - r}z`, fill: colour(t) });
+      svg.append(mark);
+      if (i === peak && n < most) svg.append(label(cx, y(n) - 4, n));
+      items.push({ x: cx, y: y(n), panel: p, mark, title: (from + i * size) + " to " + (from + (i + 1) * size) + " " + state.unit, rows: [[String(n), n === 1 ? "shot" : "shots", colour(t)]] });
+    });
+    svg.append(rule(L, base, W - R, base, "var(--axis)"));
+  });
+  const every = Math.ceil(44 / band);
+  for (let i = 0; i <= bins; i += every) svg.append(label(L + i * band, H - 24, from + i * size));
+  svg.append(label((L + W - R) / 2, H - 4, "Ball speed (" + state.unit + ")"));
+  interactive(svg, items, (px, py) => nearest(items, Math.max(12, band / 2 + 1), i => i.panel === Math.floor(py / panel) ? Math.abs(i.x - px) : Infinity),
+    it => items.forEach(i => i.mark.setAttribute("opacity", !it || it === i ? 1 : 0.45)));
+  box.append(svg);
+}
+
+// Average speed in each session, one line per shot type.
+function drawTrend(sessions, W) {
+  const averages = sessions.map(s => [0, 1, 2, 3].map(t => { const m = typeStats(s.shots, t).mean; return m === null ? null : toUnit(m); }));
+  const types = [1, 2, 3].filter(t => averages.some(a => a[t] !== null)), data = averages.map(a => types.map(t => a[t]));
+  const H = 260, L = 40, R = 24, T = 14, B = 28;
+  const box = chartCard("cTrend", "Session by session", "Average ball speed, " + state.unit + " (estimate).", types, true);
+  const flat = data.flat().filter(v => v !== null), yt = ticks(Math.min(...flat), Math.max(...flat), 5);
+  const x = i => L + 20 + i / (sessions.length - 1) * (W - L - R - 20), y = v => H - B - (v - yt[0]) / (yt[yt.length - 1] - yt[0]) * (H - T - B);
+  const svg = chart(W, H, "Lines showing average speed in each session.");
+  yt.forEach((v, i) => svg.append(rule(L, y(v), W - R + 8, y(v), i ? undefined : "var(--axis)"), label(L - 6, y(v) + 4, v, "end")));
+  const every = Math.ceil(sessions.length * 56 / (W - L - R));
+  sessions.forEach((s, i) => { if ((sessions.length - 1 - i) % every === 0) svg.append(label(x(i), H - 8, dateText(s.local))); });
+  const cross = rule(0, T, 0, H - B, "var(--axis)");
+  cross.setAttribute("visibility", "hidden");
+  svg.append(cross);
+  types.forEach((t, k) => {
+    const pts = data.map((d, i) => [x(i), d[k]]).filter(p => p[1] !== null).map(p => [p[0], y(p[1])]);
+    svg.append(make("path", { d: "M" + pts.map(p => p.join(",")).join("L"), fill: "none", stroke: colour(t), "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }),
+      ...pts.map(p => make("circle", { cx: p[0], cy: p[1], r: 5, fill: colour(t), stroke: "var(--card)", "stroke-width": 2 })));
+  });
+  const items = data.map((d, i) => ({ x: x(i), y: y(Math.max(...d.filter(v => v !== null))), title: dateText(sessions[i].local, true),
+    rows: types.map((t, k) => [d[k] === null ? "–" : whole(d[k]) + " " + state.unit, TYPES[t], colour(t)]) }));
+  interactive(svg, items, px => nearest(items, Infinity, i => Math.abs(i.x - px)), it => {
+    cross.setAttribute("visibility", it ? "visible" : "hidden");
+    if (it) { cross.setAttribute("x1", it.x); cross.setAttribute("x2", it.x); }
+  });
+  // The same numbers as a table.
+  const table = make("table", {}, make("thead", {}, make("tr", {}, ...["Session", ...types.map(t => TYPES[t]), "Shots"].map(h => make("th", { scope: "col" }, h)))),
+    make("tbody", {}, ...sessions.map((s, i) => make("tr", {}, make("th", { scope: "row" }, dateText(s.local)), ...data[i].map(v => make("td", {}, whole(v))), make("td", {}, String(s.shots.length))))));
+  box.append(svg, make("details", {}, make("summary", {}, "See as a table"), make("div", { class: "scroll", tabindex: 0, role: "region", "aria-label": "Average speed by session" }, table)));
+}
+
+// ---- Downloads ----
+function save(parts, type, name) {
+  const url = URL.createObjectURL(new Blob(parts, { type })), a = make("a", { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+function fileName(base, ext) {
+  const last = state.sessions[state.sessions.length - 1];
+  return base + (state.sessions.some(s => s.example) ? "-MADE-UP-EXAMPLE" : last && last.local ? "-" + new Date(last.local).toISOString().slice(0, 10) : "") + ext;
+}
+
+// ---- Buttons ----
+$("choose").onclick = () => $("file").click();
+$("file").onchange = e => { const files = [...e.target.files]; e.target.value = ""; addFiles(files); };
+$("try").onclick = () => { state.notes = []; state.sessions = exampleSessions(); render(); };
+$("clear").onclick = () => { Object.assign(state, { sessions: [], extraRaw: [], notes: [], pick: "all" }); render(); };
+$("pick").onchange = e => { state.pick = e.target.value === "all" ? "all" : state.sessions[+e.target.value]; render(); };
+document.querySelectorAll("[data-unit]").forEach(b => b.onclick = () => { state.unit = b.dataset.unit; render(); });
+$("all").ontoggle = () => drawEveryShot(state.pick === "all" ? state.sessions : [state.pick]);
+$("excel").onclick = () => save([buildXlsx(state.sessions, state.unit)], "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName("TennisReport", ".xlsx"));
+$("raw").onclick = async () => {
+  $("raw").disabled = true;
+  $("busy").textContent = "Making the CSV...";
+  try {
+    const number = s => state.sessions.indexOf(s) + 1 || "";
+    save(await motionCsv(allRaw(), number, state.sessions.some(s => s.example), () => new Promise(r => setTimeout(r))), "text/csv", fileName("TennisRawMotion", ".csv"));
+  } finally { $("raw").disabled = false; $("busy").textContent = ""; }
+};
+let depth = 0;
+addEventListener("dragenter", e => { e.preventDefault(); depth++; document.body.classList.add("dragging"); });
+addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; document.body.classList.remove("dragging"); } });
+addEventListener("dragover", e => e.preventDefault());
+addEventListener("drop", e => { e.preventDefault(); depth = 0; document.body.classList.remove("dragging"); addFiles(e.dataTransfer.files); });
+addEventListener("scroll", () => { $("tip").hidden = true; }, { passive: true });
+let lastWidth = 0;
+addEventListener("resize", () => { const w = $("types").clientWidth; if (state.sessions.length && w !== lastWidth) { lastWidth = w; drawCharts(); } });
+</script>
+</body>
+</html>

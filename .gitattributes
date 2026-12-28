@@ -1,0 +1,2 @@
+# Leave the report page out of GitHub's language bar
+report/*.html linguist-detectable=false
