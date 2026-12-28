@@ -1,4 +1,4 @@
-// checks the shot maths in C++, using the numbers from source/Config.mc
+// checks the shot maths using the numbers from source/Config.mc
 // run from the project folder:  g++ -std=c++17 test/test_shots.cpp -o test_shots && ./test_shots
 
 #include <cmath>
