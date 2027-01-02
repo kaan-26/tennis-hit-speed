@@ -1,6 +1,6 @@
 # Tennis Hit Speed
 
-A Garmin watch app that estimates how hard you hit your **serves, forehands and backhands**.
+Garmin app that estimates the speed of your **serve, forehand and backhand**.
 
 I play tennis and wanted to know how fast I was hitting the ball without buying a radar gun. My watch already has motion sensors in it, so I made an app that uses those.
 
